@@ -1,0 +1,44 @@
+plugins {
+    id 'com.android.application'
+}
+
+// name the apks after the project, not the `app` module
+base.archivesName = rootProject.name
+
+android {
+    namespace = 'com.hilorioze.internettile'
+
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = 'com.hilorioze.internettile'
+
+        minSdk = 37
+        targetSdk = 37
+
+        versionName = '1.0.0' // x-release-please-version
+
+        // release-please bumps only the name; the code follows it with two digits for minor and patch each
+        def (major, minor, patch) = versionName.tokenize('.')*.toInteger()
+        versionCode = major * 10000 + minor * 100 + patch
+    }
+
+    signingConfigs {
+        release {
+            storeFile = providers.gradleProperty('hiloriozeKeystore').map { file(it) }.orNull
+            keyAlias = 'hilorioze'
+
+            storePassword = providers.gradleProperty('hiloriozeKeystorePassword').orNull
+            keyPassword = providers.gradleProperty('hiloriozeKeystorePassword').orNull
+        }
+    }
+
+    buildTypes.release.signingConfig = signingConfigs.release
+
+    // skip the encrypted dependency report only google play reads
+    dependenciesInfo.includeInApk = false
+}
+
+dependencies {
+    compileOnly 'io.github.libxposed:api:102.0.0'
+}

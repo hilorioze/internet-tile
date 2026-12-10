@@ -1,0 +1,56 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+
+  enabledManagers: [
+    'github-actions',
+    'gradle',
+    'gradle-wrapper',
+  ],
+
+  // run weekly on mondays from 00:00 utc; the mend app runs jobs every 4 hours, so a shorter window can be skipped
+  schedule: [
+    '* 0-3 * * 1',
+  ],
+
+  assignees: [
+    'hilorioze',
+  ],
+
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+
+  packageRules: [
+    {
+      matchManagers: [
+        'github-actions',
+      ],
+
+      groupName: 'github-actions',
+
+      semanticCommitScope: 'deps/github-actions',
+
+      labels: [
+        'dependencies',
+        'github_actions',
+        'automated',
+      ],
+    },
+
+    {
+      matchManagers: [
+        'gradle',
+        'gradle-wrapper',
+      ],
+
+      groupName: 'gradle',
+
+      semanticCommitScope: 'deps/gradle',
+
+      labels: [
+        'dependencies',
+        'gradle',
+        'automated',
+      ],
+    },
+  ],
+}

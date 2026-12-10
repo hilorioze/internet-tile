@@ -1,0 +1,12 @@
+# build artifacts
+/.gradle/
+/build/
+/app/build/
+
+# sdk path written by android studio
+/local.properties
+
+# development environment (auto-generated)
+/.devenv/
+/.direnv/
+/.pre-commit-config.yaml

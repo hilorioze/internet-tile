@@ -1,0 +1,91 @@
+on:
+  push:
+    branches: &branches
+      - main
+
+    paths: &paths
+      - .github/workflows/build.yaml
+
+      - app/**
+      - gradle/**
+      - build.gradle
+      - gradle.properties
+      - gradlew
+      - settings.gradle
+
+      # the build runs in the devenv shell, so changes to it may affect the result
+      - devenv.nix
+      - devenv.yaml
+      - devenv.lock
+
+      # workflow reads `nixConfig`, so changes to it may affect the result
+      - flake.nix
+
+  pull_request:
+    branches: *branches
+
+    paths: *paths
+
+  workflow_dispatch:
+    inputs:
+      release-tag: &release-tag
+        description: Build the commit of this tag and attach the apk to its release
+
+        type: string
+        required: false
+
+  workflow_call:
+    inputs:
+      release-tag: *release-tag
+
+jobs:
+  build:
+    concurrency:
+      # one run per ref; latest cancels older runs
+      group: ${{ github.workflow }}-${{ github.ref }}
+
+      cancel-in-progress: true
+
+    permissions:
+      id-token: write # required so niks3 can authenticate via oidc
+
+      contents: write # required to attach the apk to releases
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release-tag }}
+
+      - uses: hilorioze/nixos-dotfiles/.github/actions/setup-nix@main
+
+      - uses: hilorioze/nixos-dotfiles/.github/actions/setup-niks3@main
+
+      - id: build
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+
+          # the project properties `app/build.gradle` signs with
+          ORG_GRADLE_PROJECT_hiloriozeKeystore: ${{ runner.temp }}/release.keystore
+          ORG_GRADLE_PROJECT_hiloriozeKeystorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          base64 --decode <<<$KEYSTORE >$ORG_GRADLE_PROJECT_hiloriozeKeystore
+
+          nix run github:hilorioze/nixos-dotfiles#devenv -- shell -- ./gradlew assembleRelease
+
+          jq --raw-output '.elements[0] | "apk=app/build/outputs/apk/release/\(.outputFile)"' app/build/outputs/apk/release/output-metadata.json >>$GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.build.outputs.apk }}
+
+          archive: false
+
+      - if: inputs.release-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+          RELEASE_TAG: ${{ inputs.release-tag }}
+          APK: ${{ steps.build.outputs.apk }}
+        run: gh release upload $RELEASE_TAG $APK

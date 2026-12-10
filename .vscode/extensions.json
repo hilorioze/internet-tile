@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "EditorConfig.EditorConfig",
+    "jnoortheen.nix-ide",
+    "mkhl.direnv",
+    "redhat.java",
+    "vscjava.vscode-gradle"
+  ]
+}
