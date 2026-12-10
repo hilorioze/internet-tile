@@ -1,0 +1,15 @@
+on:
+  workflow_run:
+    workflows:
+      # keep-sorted start
+      - .github/workflows/build-devenv.yaml
+      - .github/workflows/build.yaml
+      # keep-sorted end
+
+    types:
+      - completed
+
+jobs:
+  merge:
+    uses: hilorioze/nixos-dotfiles/.github/workflows/auto-merge.yaml@main
+    secrets: inherit # `AUTO_MERGE_PAT`

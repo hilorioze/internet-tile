@@ -1,0 +1,42 @@
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  release-please:
+    uses: hilorioze/nixos-dotfiles/.github/workflows/release-please.yaml@main
+    secrets: inherit # `RELEASE_PLEASE_PAT`
+
+  build:
+    needs: release-please
+
+    if: needs.release-please.outputs.tag-name
+
+    permissions:
+      id-token: write # required so niks3 can authenticate via oidc
+
+      contents: write # required to attach the apk to the release
+
+    uses: ./.github/workflows/build.yaml
+    with:
+      release-tag: ${{ needs.release-please.outputs.tag-name }}
+    secrets: inherit # `KEYSTORE`, `KEYSTORE_PASSWORD`
+
+  sync-module-repo:
+    needs:
+      - release-please
+      - build
+
+    permissions:
+      contents: read # required to check out the repo
+
+    uses: ./.github/workflows/sync-module-repo.yaml
+    with:
+      release-tag: ${{ needs.release-please.outputs.tag-name }}
+
+      apk-name: ${{ needs.build.outputs.apk-name }}
+
+      version-code: ${{ needs.build.outputs.version-code }}
+      version-name: ${{ needs.build.outputs.version-name }}
+    secrets: inherit # `XPOSED_MODULES_REPO_PAT`

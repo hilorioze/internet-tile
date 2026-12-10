@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Internet Tile</string>
+    <string name="xposed_description">Brings back the combined Internet quick settings tile on Android 17</string>
+</resources>

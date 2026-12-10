@@ -1,0 +1,127 @@
+on:
+  push:
+    branches:
+      - main
+
+    paths:
+      - .github/workflows/sync-module-repo.yaml
+
+      - README.md
+      - LICENSE
+      - app/src/main/resources/META-INF/xposed/scope.list
+
+  workflow_dispatch:
+
+  workflow_call:
+    inputs:
+      release-tag:
+        description: Mirror this release with the apk built in the same run
+        type: string
+        required: true
+
+      apk-name:
+        type: string
+        required: true
+
+      version-code:
+        type: string
+        required: true
+      version-name:
+        type: string
+        required: true
+
+env:
+  # a classic token with `public_repo`; fine-grained ones can't reach other organizations' repos
+  GH_TOKEN: ${{ secrets.XPOSED_MODULES_REPO_PAT }}
+
+  MODULE_REPO: Xposed-Modules-Repo/com.hilorioze.internettile
+
+jobs:
+  files:
+    permissions:
+      contents: read # required to check out the repo
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: |
+          mkdir $RUNNER_TEMP/module
+
+          # the catalog site keeps relative links as they are, so they lead nowhere from a module page
+          awk -v source=https://github.com/$GITHUB_REPOSITORY -v raw=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main -v module=https://github.com/$MODULE_REPO '
+            /^## / {
+              skip = 0
+            }
+
+            # the modules repo holds no source
+            /^## Development$/ {
+              print "## Source\n\nSource code, issues and the changelog: [" ENVIRON["GITHUB_REPOSITORY"] "](" source ").\n"
+
+              skip = 1
+            }
+
+            skip {
+              next
+            }
+
+            {
+              gsub(/src="\.github\//, "src=\"" raw "/.github/")
+              gsub(/\]\(LICENSE\)/, "](" module "/blob/main/LICENSE)")
+
+              print
+            }
+          ' README.md >$RUNNER_TEMP/module/README.md
+
+          cp LICENSE $RUNNER_TEMP/module/LICENSE
+
+          jq --raw-input --slurp --compact-output 'split("\n") | map(select(length > 0))' app/src/main/resources/META-INF/xposed/scope.list >$RUNNER_TEMP/module/SCOPE
+
+          # the description isn't in the repo, so its edits arrive with the next sync
+          gh api repos/$GITHUB_REPOSITORY --jq .description >$RUNNER_TEMP/module/SUMMARY
+
+      # github signs commits made through `createCommitOnBranch`; the rest api leaves token commits unsigned
+      - working-directory: ${{ runner.temp }}/module
+        run: |
+          head=$(gh api repos/$MODULE_REPO/commits/main --jq .sha)
+          tree=$(gh api repos/$MODULE_REPO/git/trees/$head --jq '[.tree[] | {(.path): .sha}] | add')
+
+          additions=$(
+            for path in *; do
+              if [ "$(git hash-object $path)" != "$(jq --raw-output --arg path $path '.[$path] // empty' <<<$tree)" ]; then
+                jq --null-input --arg path $path --rawfile contents $path '{path: $path, contents: ($contents | @base64)}'
+              fi
+            done | jq --slurp --compact-output .
+          )
+
+          if [ "$additions" = '[]' ]; then
+            echo up to date
+
+            exit
+          fi
+
+          jq --null-input --arg repo $MODULE_REPO --arg head $head --argjson additions "$additions" '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }", variables: {input: {branch: {repositoryNameWithOwner: $repo, branchName: "main"}, expectedHeadOid: $head, message: {headline: "chore: sync"}, fileChanges: {additions: $additions}}}}' | gh api graphql --input - --jq .data.createCommitOnBranch.commit.url
+
+  release:
+    if: inputs.release-tag
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.apk-name }}
+
+      # the lsposed modules repo wants tags as `<versionCode>-<versionName>`
+      - env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+
+          MODULE_TAG: ${{ inputs.version-code }}-${{ inputs.version-name }}
+          VERSION_NAME: ${{ inputs.version-name }}
+
+          APK: ${{ inputs.apk-name }}
+        run: |
+          gh release view $RELEASE_TAG --repo $GITHUB_REPOSITORY --json body --jq .body >$RUNNER_TEMP/notes.md
+
+          gh release create $MODULE_TAG --repo $MODULE_REPO --title $VERSION_NAME --notes-file $RUNNER_TEMP/notes.md $APK

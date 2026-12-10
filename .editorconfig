@@ -1,0 +1,24 @@
+root = true
+
+[*]
+charset = utf-8
+
+end_of_line = lf
+
+indent_style = space
+indent_size = 2
+
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# android studio's default
+[*.{gradle,java,xml}]
+indent_size = 4
+
+# cmd needs crlf
+[*.bat]
+end_of_line = crlf
+
+# preserve markdown hard linebreaks (https://github.github.com/gfm/#hard-line-break)
+[*.md]
+trim_trailing_whitespace = false
