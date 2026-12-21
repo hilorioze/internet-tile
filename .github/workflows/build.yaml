@@ -88,7 +88,7 @@ jobs:
         run: |
           base64 --decode <<<$KEYSTORE >$ORG_GRADLE_PROJECT_hiloriozeKeystore
 
-          nix run github:hilorioze/nixos-dotfiles#devenv -- shell -- ./gradlew assembleRelease
+          nix run github:hilorioze/nixos-dotfiles#devenv -- shell -- ./gradlew assembleRelease --info
 
           jq --raw-output '.elements[0] | "apk-name=\(.outputFile)", "apk=app/build/outputs/apk/release/\(.outputFile)", "version-code=\(.versionCode)", "version-name=\(.versionName)"' app/build/outputs/apk/release/output-metadata.json >>$GITHUB_OUTPUT
 
